@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,7 +28,43 @@ type fakeClickHouse struct {
 	databases       map[string]bool
 	rows            map[string][]any
 	statements      []string
+	queries         []string
 	alwaysJSONLines bool
+}
+
+// int64Columns are the columns ClickHouse quotes in JSON unless the caller
+// turns output_format_json_quote_64bit_integers off.
+var int64Columns = map[string]bool{
+	"ts": true, "count": true, "first_seen": true, "last_seen": true,
+	"event_count": true, "created_at": true, "updated_at": true,
+}
+
+// quoteInt64 turns the 64-bit integer columns into strings, which is what
+// ClickHouse 24.x does by default. A decoder that expects numbers fails here.
+func quoteInt64(rows []any) []any {
+	out := make([]any, 0, len(rows))
+	for _, row := range rows {
+		raw, err := json.Marshal(row)
+		if err != nil {
+			out = append(out, row)
+			continue
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			out = append(out, row)
+			continue
+		}
+		for key, value := range fields {
+			if !int64Columns[key] {
+				continue
+			}
+			if n, ok := value.(float64); ok {
+				fields[key] = strconv.FormatInt(int64(n), 10)
+			}
+		}
+		out = append(out, fields)
+	}
+	return out
 }
 
 func newFakeClickHouse() *fakeClickHouse {
@@ -49,6 +86,7 @@ func (f *fakeClickHouse) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	f.statements = append(f.statements, "db="+param+" "+strings.ReplaceAll(sql, "\n", " "))
+	f.queries = append(f.queries, r.URL.RawQuery)
 	dbExists := f.databases[param]
 	f.mu.Unlock()
 
@@ -88,6 +126,12 @@ func (f *fakeClickHouse) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	forceLines := f.alwaysJSONLines
 	f.mu.Unlock()
 
+	// ClickHouse 24.x quotes 64-bit integers unless the caller opts out. The
+	// store must set output_format_json_quote_64bit_integers=0.
+	if r.URL.Query().Get("output_format_json_quote_64bit_integers") != "0" {
+		rows = quoteInt64(rows)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	// The store must ask for FORMAT JSON explicitly, because default_format in
 	// the URL is not a reliable contract.
@@ -114,6 +158,12 @@ func (f *fakeClickHouse) recorded() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.statements...)
+}
+
+func (f *fakeClickHouse) recordedQueries() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.queries...)
 }
 
 func firstLine(s string) string {
@@ -244,6 +294,15 @@ func TestGetGroupReadsFormattedJSON(t *testing.T) {
 	}
 	if !usedFormat {
 		t.Fatal("no query asked for FORMAT JSON")
+	}
+	askedForPlainNumbers := false
+	for _, q := range fake.recordedQueries() {
+		if strings.Contains(q, "output_format_json_quote_64bit_integers=0") {
+			askedForPlainNumbers = true
+		}
+	}
+	if !askedForPlainNumbers {
+		t.Fatal("SELECT did not disable quoted 64-bit integers; ClickHouse 24.x quotes them and the decode fails")
 	}
 }
 

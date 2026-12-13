@@ -107,7 +107,10 @@ func (c *ClickHouse) selectRows(ctx context.Context, sql string, out any) error 
 	if !strings.Contains(strings.ToUpper(sql), "FORMAT ") {
 		sql += "\nFORMAT JSON"
 	}
-	u := c.baseURL + "/?database=" + url.QueryEscape(c.db)
+	// Newer ClickHouse versions quote 64-bit integers in JSON by default, older
+	// ones do not. Ask for plain numbers so the same decoder works on both.
+	u := c.baseURL + "/?database=" + url.QueryEscape(c.db) +
+		"&output_format_json_quote_64bit_integers=0"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(sql))
 	if err != nil {
 		return err
