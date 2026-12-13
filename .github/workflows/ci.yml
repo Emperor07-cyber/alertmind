@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go vet and tests
+    runs-on: ubuntu-latest
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.10-alpine
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "wget --spider -q http://127.0.0.1:8123/ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      CLICKHOUSE_TEST_URL: http://127.0.0.1:8123
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: go vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: go test
+        working-directory: backend
+        run: go test -count=1 ./...
+
+      # The round-trip test skips itself when CLICKHOUSE_TEST_URL is empty.
+      # Fail the job if it ever skips here, so a broken service container is visible.
+      - name: Prove the ClickHouse round trip ran
+        working-directory: backend
+        run: |
+          go test -count=1 -v -run TestClickHouseRoundTrip ./internal/store | tee /tmp/clickhouse-test.log
+          grep -q -- "--- PASS: TestClickHouseRoundTrip" /tmp/clickhouse-test.log
