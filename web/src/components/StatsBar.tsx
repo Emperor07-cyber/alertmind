@@ -18,13 +18,14 @@ export function StatsBar({ stats, connected }: Props) {
 
   return (
     <section className="stats" aria-label="System overview">
+      <span className="stats-title">Signal</span>
       {items.map((item) => (
         <div className={`stat stat-${item.tone}`} key={item.label}>
           <span className="stat-value">{item.value}</span>
           <span className="stat-label">{item.label}</span>
         </div>
       ))}
-      <div className="stat stat-live">
+      <div className={`stat stat-live ${connected ? "on" : ""}`}>
         <span className={`live-dot ${connected ? "on" : "off"}`} />
         <span className="stat-label">{connected ? "Live stream" : "Polling"}</span>
       </div>

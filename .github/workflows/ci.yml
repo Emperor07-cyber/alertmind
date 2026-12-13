@@ -49,3 +49,29 @@ jobs:
         run: |
           go test -count=1 -v -run TestClickHouseRoundTrip ./internal/store | tee /tmp/clickhouse-test.log
           grep -q -- "--- PASS: TestClickHouseRoundTrip" /tmp/clickhouse-test.log
+
+  web:
+    name: Dashboard typecheck and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: tsc
+        run: npm run typecheck
+
+      - name: vite build
+        run: npx vite build

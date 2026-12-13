@@ -20,15 +20,28 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
       <header className={`detail-head sev-${incident.severity}`}>
         <div className="detail-title">
           <div className="detail-tags">
-            <span className={`badge badge-${incident.severity}`}>{incident.severity}</span>
+            <span className={`sev-label sev-${incident.severity}`}>{incident.severity}</span>
             <span className={`status status-${incident.status}`}>{statusLabel(incident.status)}</span>
             <span className="incident-id">{incident.id}</span>
           </div>
           <h1>{incident.title}</h1>
           <div className="detail-sub">
-            <span>{incident.services.join(", ")}</span>
-            <span>first seen {dateTime(incident.created_at)}</span>
-            <span>last event {timeAgo(incident.last_seen)}</span>
+            <span>
+              <em>service</em>
+              {incident.services.join(", ")}
+            </span>
+            <span>
+              <em>first seen</em>
+              {dateTime(incident.created_at)}
+            </span>
+            <span>
+              <em>last event</em>
+              {timeAgo(incident.last_seen)}
+            </span>
+            <span>
+              <em>duration</em>
+              {duration(incident.created_at, incident.updated_at)}
+            </span>
           </div>
         </div>
         <div className="detail-actions">
@@ -38,24 +51,29 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
             </button>
           )}
           <button className="primary" onClick={onAnalyze} disabled={busy}>
-            {busy ? "Analysing…" : hyp ? "Run AI analysis again" : "Run AI analysis"}
+            {busy ? "Analysing…" : hyp ? "Run analysis again" : "Run AI analysis"}
           </button>
         </div>
       </header>
 
       <div className="metric-row">
         <Metric label="Events" value={compact(incident.event_count)} />
-        <Metric label="Current rate" value={`${Math.round(incident.per_minute)}/min`} />
-        <Metric label="Peak anomaly (z)" value={incident.anomaly_score.toFixed(1)} tone="warn" />
-        <Metric label="Related groups" value={String(incident.group_ids.length)} />
+        <Metric label="Rate" value={`${Math.round(incident.per_minute)}/min`} />
+        <Metric label="Peak anomaly" value={`z ${incident.anomaly_score.toFixed(1)}`} tone="warn" />
+        <Metric label="Groups linked" value={String(incident.group_ids.length)} />
         <Metric label="Duration" value={duration(incident.created_at, incident.updated_at)} />
       </div>
 
       <div className="detail-grid">
         <section className="panel symptoms">
-          <h2>Related symptoms</h2>
+          <div className="panel-head">
+            <h2>
+              <span className="panel-index">01</span> Related symptoms
+            </h2>
+            <span className="panel-count">{incident.symptoms.length}</span>
+          </div>
           <p className="panel-hint">
-            These error groups were linked by service, failure family, error text and time.
+            Groups linked by service, failure family, error text and time.
           </p>
           <ul>
             {incident.symptoms.map((s) => (
@@ -79,7 +97,9 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
 
         <section className="panel hypothesis">
           <div className="panel-head">
-            <h2>AI hypothesis</h2>
+            <h2>
+              <span className="panel-index">02</span> AI hypothesis
+            </h2>
             {hyp && <span className="model-tag">{hyp.model}</span>}
           </div>
 
@@ -108,7 +128,7 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
               </div>
               <p className="hypothesis-text">{hyp.summary}</p>
 
-              <h3>Evidence used</h3>
+              <h3 className="section-label">Evidence used</h3>
               <ul className="evidence">
                 {hyp.evidence.map((e, i) => (
                   <li key={i}>
@@ -118,7 +138,7 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
                 ))}
               </ul>
 
-              <h3>Suggested investigation</h3>
+              <h3 className="section-label">Suggested investigation</h3>
               <ol className="steps">
                 {hyp.steps.map((step, i) => (
                   <li key={i}>{step}</li>
@@ -140,9 +160,14 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
         </section>
       </div>
 
-      <div className="detail-grid">
+      <div className="detail-grid wide-left">
         <section className="panel">
-          <h2>Tail of raw events</h2>
+          <div className="panel-head">
+            <h2>
+              <span className="panel-index">03</span> Raw events
+            </h2>
+            <span className="panel-count">{events.length}</span>
+          </div>
           <div className="table-wrap">
             <table>
               <thead>
@@ -182,7 +207,11 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
         </section>
 
         <section className="panel">
-          <h2>Timeline</h2>
+          <div className="panel-head">
+            <h2>
+              <span className="panel-index">04</span> Timeline
+            </h2>
+          </div>
           <ul className="timeline">
             {[...incident.timeline].reverse().map((t, i) => (
               <li key={i}>
@@ -226,8 +255,8 @@ export function IncidentDetail({ incident, events, busy, onStatus, onAnalyze, on
 function Metric({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className={`metric ${tone ? `metric-${tone}` : ""}`}>
-      <span className="metric-value">{value}</span>
       <span className="metric-label">{label}</span>
+      <span className="metric-value">{value}</span>
     </div>
   );
 }

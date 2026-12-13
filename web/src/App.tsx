@@ -15,7 +15,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+  const [now, setNow] = useState(() => new Date());
   const lastTick = useRef(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // List + stats. Poll as a safety net; the stream makes it feel instant.
   useEffect(() => {
@@ -108,14 +114,18 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            AM
+            <span className="brand-glyph" />
           </span>
-          <div>
+          <div className="brand-text">
             <h1>AlertMind</h1>
-            <p>Incident intelligence for engineering teams</p>
+            <p>Incident intelligence</p>
           </div>
+          <span className="env-tag">production</span>
         </div>
         <div className="topbar-actions">
+          <span className="clock" aria-label="Local time">
+            {now.toLocaleTimeString([], { hour12: false })}
+          </span>
           <span className={`conn ${connected ? "on" : ""}`}>
             <span className="live-dot" />
             {connected ? "live" : "polling"}
@@ -180,8 +190,14 @@ export default function App() {
       </div>
 
       <footer className="foot">
-        <span>Go · NATS · ClickHouse · OpenTelemetry · OpenAI</span>
-        <span>Hypotheses are proposals. Always verify them first.</span>
+        <div className="foot-stack">
+          <span className="foot-label">Pipeline</span>
+          <span>Go · NATS · ClickHouse · OpenTelemetry · OpenAI</span>
+        </div>
+        <div className="foot-stack">
+          <span className="foot-label">Note</span>
+          <span>Hypotheses are proposals. Always verify them first.</span>
+        </div>
       </footer>
     </div>
   );
