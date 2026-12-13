@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -105,11 +106,15 @@ func (b *NATS) Consume(ctx context.Context, fn func(domain.Event) error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		msgs, err := sub.Fetch(64, nats.MaxWait(2*time.Second), nats.Context(ctx))
+		// Only one wait mechanism is allowed: MaxWait. The loop checks ctx on
+		// every round, so shutdown still happens within two seconds.
+		msgs, err := sub.Fetch(64, nats.MaxWait(2*time.Second))
 		if err != nil {
 			if errors.Is(err, nats.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 				continue
 			}
+			// A repeated fetch failure is a real outage, not an empty queue.
+			slog.Warn("nats fetch failed", "subject", subject, "error", err)
 			time.Sleep(time.Second)
 			continue
 		}
@@ -121,6 +126,7 @@ func (b *NATS) Consume(ctx context.Context, fn func(domain.Event) error) error {
 			}
 			if err := fn(ev); err != nil {
 				// Leave the message unacknowledged so it is redelivered.
+				slog.Warn("event processing failed, message will be redelivered", "event", ev.ID, "error", err)
 				_ = msg.Nak()
 				continue
 			}

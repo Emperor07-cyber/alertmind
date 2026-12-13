@@ -63,7 +63,11 @@ func (e *Engine) Run(ctx context.Context, b bus.Bus) error {
 	return b.Consume(ctx, func(ev domain.Event) error {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		return e.Handle(c, ev)
+		if err := e.Handle(c, ev); err != nil {
+			e.log.Error("event handling failed", "event", ev.ID, "service", ev.Service, "error", err)
+			return err
+		}
+		return nil
 	})
 }
 

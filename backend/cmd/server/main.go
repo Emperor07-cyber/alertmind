@@ -78,7 +78,7 @@ func main() {
 	}
 
 	go func() {
-		log.Info("alertmind listening", "addr", httpServer.Addr, "store", storeName(cfg), "bus", eventBus.Name())
+		log.Info("alertmind listening", "addr", httpServer.Addr, "store", storeName(st), "bus", eventBus.Name())
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("http server failed", "error", err)
 			stop()
@@ -150,9 +150,9 @@ func replaySpool(ctx context.Context, sp *spool.Spool, b bus.Bus, log *slog.Logg
 	}
 }
 
-func storeName(cfg config.Config) string {
-	if cfg.ClickHouseURL == "" {
-		return "memory"
+func storeName(st store.Store) string {
+	if _, ok := st.(*store.ClickHouse); ok {
+		return "clickhouse"
 	}
-	return "clickhouse"
+	return "memory"
 }

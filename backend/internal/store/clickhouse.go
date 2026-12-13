@@ -34,6 +34,10 @@ func NewClickHouse(ctx context.Context, baseURL, db string) (*ClickHouse, error)
 	if err := c.Ping(ctx); err != nil {
 		return nil, err
 	}
+	// The database must be created before any request can select it.
+	if err := c.execOn(ctx, "default", "CREATE DATABASE IF NOT EXISTS "+db); err != nil {
+		return nil, fmt.Errorf("create database: %w", err)
+	}
 	for _, stmt := range schemaStatements(db) {
 		if err := c.exec(ctx, stmt); err != nil {
 			return nil, fmt.Errorf("apply schema: %w", err)
@@ -73,7 +77,13 @@ func schemaStatements(db string) []string {
 func (c *ClickHouse) table(name string) string { return c.db + "." + name }
 
 func (c *ClickHouse) exec(ctx context.Context, sql string) error {
-	u := c.baseURL + "/?database=" + url.QueryEscape(c.db)
+	return c.execOn(ctx, c.db, sql)
+}
+
+// execOn runs a statement against an explicit database. Used to create the
+// application database before it can be selected.
+func (c *ClickHouse) execOn(ctx context.Context, database, sql string) error {
+	u := c.baseURL + "/?database=" + url.QueryEscape(database)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(sql))
 	if err != nil {
 		return err
@@ -90,8 +100,14 @@ func (c *ClickHouse) exec(ctx context.Context, sql string) error {
 	return nil
 }
 
+// selectRows runs a query and decodes its rows. ClickHouse returns one JSON
+// object per line for JSONEachRow, which is not valid for encoding/json slices,
+// so the query asks for FORMAT JSON, which wraps the rows in a "data" field.
 func (c *ClickHouse) selectRows(ctx context.Context, sql string, out any) error {
-	u := c.baseURL + "/?database=" + url.QueryEscape(c.db) + "&default_format=JSONEachRow"
+	if !strings.Contains(strings.ToUpper(sql), "FORMAT ") {
+		sql += "\nFORMAT JSON"
+	}
+	u := c.baseURL + "/?database=" + url.QueryEscape(c.db)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(sql))
 	if err != nil {
 		return err
@@ -108,11 +124,19 @@ func (c *ClickHouse) selectRows(ctx context.Context, sql string, out any) error 
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("clickhouse %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
-	trimmed := strings.TrimSpace(string(body))
-	if trimmed == "" {
+	var wrapper struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(body, &wrapper); err != nil {
+		return fmt.Errorf("decode clickhouse response: %w", err)
+	}
+	if len(wrapper.Data) == 0 || string(wrapper.Data) == "[]" {
 		return nil
 	}
-	return json.NewDecoder(bytes.NewReader(body)).Decode(out)
+	if err := json.Unmarshal(wrapper.Data, out); err != nil {
+		return fmt.Errorf("decode clickhouse rows: %w", err)
+	}
+	return nil
 }
 
 func (c *ClickHouse) insert(ctx context.Context, table string, rows []map[string]any) error {
