@@ -199,7 +199,22 @@ cd backend && go test ./...
 ```
 
 The suite covers fingerprint stability, template normalization, stack frame extraction,
-correlation scoring and windows, anomaly scoring and the analyst rules.
+correlation scoring and windows, anomaly scoring, the analyst rules, and the AI client against
+a local mock OpenAI server (`internal/ai/analyzer_mock_test.go`). Those tests check that the
+model reply is parsed, that confidence is capped, that a model cannot verify its own hypothesis,
+and that a server error, broken JSON or a timeout falls back to the rule engine.
+
+The ClickHouse store has tests that run without a database by imitating the two HTTP behaviours
+that are easy to get wrong: resolving the `database` query parameter before running a statement,
+and line-delimited JSON when `FORMAT` is not requested
+(`internal/store/clickhouse_test.go`). A full round trip runs when a real server is available:
+
+```bash
+CLICKHOUSE_TEST_URL=http://127.0.0.1:8123 go test ./internal/store -run TestClickHouseRoundTrip -v
+```
+
+It creates a temporary database, writes and reads events, groups and incidents, checks the
+ReplacingMergeTree update path, and drops the database afterwards.
 
 ## Project layout
 

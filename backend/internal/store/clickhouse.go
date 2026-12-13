@@ -47,8 +47,8 @@ func NewClickHouse(ctx context.Context, baseURL, db string) (*ClickHouse, error)
 }
 
 func schemaStatements(db string) []string {
+	// The database itself is created by NewClickHouse on the default database.
 	return []string{
-		"CREATE DATABASE IF NOT EXISTS " + db,
 		`CREATE TABLE IF NOT EXISTS ` + db + `.events (
 			id String, ts Int64, service String, env String, severity String, kind String,
 			message String, exception_type String, stack_trace String, trace_id String,
